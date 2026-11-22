@@ -9,6 +9,8 @@ import pytest
 from gym_classics2.algorithms.eligibility_traces import semi_gradient_Sarsa_lambda
 from gym_classics2.algorithms.linear_approximation import (
     MSVE,
+    semi_gradient_DoubleQLearning,
+    semi_gradient_QLearning,
     semi_gradient_Sarsa0,
     semi_gradient_TD0,
     transformation_fourier_basis,
@@ -22,6 +24,8 @@ from gym_classics2.algorithms.policy_gradient_methods import AC, REINFORCE, pi
     [
         (semi_gradient_TD0, {"policy": np.array([0])}),
         (semi_gradient_Sarsa0, {"epsilon": 0}),
+        (semi_gradient_QLearning, {"epsilon": 0}),
+        (semi_gradient_DoubleQLearning, {"epsilon": 0}),
         (semi_gradient_Sarsa_lambda, {"epsilon": 0, "lambda_": 0.5}),
         (REINFORCE, {}),
         (AC, {}),

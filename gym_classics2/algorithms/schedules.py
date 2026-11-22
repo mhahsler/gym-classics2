@@ -92,6 +92,40 @@ class LinearDecaySchedule(Schedule):
         return self.initial_value + fraction * (self.min_value - self.initial_value)
 
 
+class LinearSchedule(Schedule):
+    """Interpolate linearly between values given at specific indices.
+
+    Typical use: A step size that warms up from a low value, rises to a peak,
+    and then slowly decreases again.
+
+    The schedule returns ``values[k]`` at ``t = steps[k]`` and interpolates
+    linearly in between. Before the first index it returns the first value and
+    after the last index it returns the last value.
+
+    Example:
+        ```python
+        # warm up from 0.0001 to 0.01 over 100 steps, then decay to 0.001
+        alpha = LinearSchedule(steps=[0, 100, 1000], values=[0.0001, 0.01, 0.001])
+        ```
+
+    Args:
+        steps: Strictly increasing sequence of indices.
+        values: Value at each index in ``steps``.
+    """
+    def __init__(self, steps, values):
+        steps = np.asarray(steps, dtype=float)
+        values = np.asarray(values, dtype=float)
+        if steps.ndim != 1 or steps.shape != values.shape or steps.size == 0:
+            raise ValueError("steps and values must be non-empty sequences of the same length")
+        if np.any(np.diff(steps) <= 0):
+            raise ValueError("steps must be strictly increasing")
+        self.steps = steps
+        self.values = values
+
+    def __call__(self, t):
+        return float(np.interp(t, self.steps, self.values))
+
+
 class ExponentialDecaySchedule(Schedule):
     """Decay geometrically to a minimum value.
     

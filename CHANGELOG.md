@@ -4,6 +4,11 @@
 
 ### Added
 
+- Add `LinearSchedule` to `gym_classics2.algorithms.schedules`: linear
+  interpolation between values given at specific indices (e.g., warmup, peak,
+  then decay).
+- Add `semi_gradient_QLearning` and `semi_gradient_DoubleQLearning` to
+  `gym_classics2.algorithms.linear_approximation`.
 - Add tabular `Sarsa_lambda` to `gym_classics2.algorithms.eligibility_traces`
   with a `trace` parameter (`'accumulating'`, `'replacing'` (default), or
   `'dutch'`).

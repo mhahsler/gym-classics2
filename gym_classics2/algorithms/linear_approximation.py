@@ -94,7 +94,17 @@ def q_hat(s, a, w, env, state_features):
 
     Returns:
         Scalar estimate of the expected return from taking ``a`` in ``s``.
-    """    
+
+    Example:
+        ``q_hat()`` scores one action at a time. Use a loop to get the
+        q-values of all actions in a state and the greedy action.
+
+        ```python
+        q_values = np.array([q_hat(s, a, w, env, state_features)
+                             for a in range(env.action_space.n)])
+        a_greedy = np.argmax(q_values)
+        ```
+    """
     x = state_action_features(s, a, env, state_features)
     return np.dot(w, x)
 
@@ -328,6 +338,234 @@ def semi_gradient_Sarsa0(env, state_features, n, epsilon, alpha, discount, w=Non
         return w, {'ws': ws, 'returns': returns, 'ep_lens': ep_lens}
     
     return w  
+
+
+@np.errstate(over="raise", invalid="raise")
+def semi_gradient_QLearning(env, state_features, n, epsilon, alpha, discount, w=None,
+                            max_episode_length=1000, verbose=False,
+                            history=False, rng=None):
+    """Run semi-gradient Q-Learning with function approximation for control.
+
+    Implements the **semi-gradient Q-Learning** algorithm for estimating the
+    optimal action-value function q_*(s, a) using a differentiable function
+    approximator q̂(s, a, w). It is an off-policy method: actions are selected
+    according to an ε-greedy policy derived from the current action-value
+    estimate, but the update target uses the maximum action value in the next
+    state.
+
+    Episodes are truncated after `max_episode_length` time steps.
+
+    Args:
+        env: Episodic environment used to generate experience.
+        state_features: Callable converting ``(state, env)`` to a feature vector.
+        n: Number of training episodes.
+        epsilon: Exploration rate or schedule for the epsilon-greedy policy.
+        alpha: Step size or schedule.
+        discount: Discount factor in ``[0, 1]``.
+        w: Initial action-value weight vector. If omitted, initialize it to zeros.
+        max_episode_length: Maximum number of steps per episode.
+        verbose: Whether to print step-by-step diagnostics.
+        history: Whether to return weights, returns, and episode lengths collected
+            during training.
+        rng: NumPy generator or integer seed for exploration and tie-breaking.
+
+    Returns:
+        Learned weight vector. If ``history`` is true, returns ``(w, history)``.
+
+    Raises:
+        FloatingPointError: A NumPy operation overflows or is invalid during
+            training. Try a smaller step size and check the feature values.
+    """
+
+    assert discount >= 0 and discount <= 1, "Discount must be in [0,1]"
+    assert n > 0, "Number of episodes must be positive"
+    assert max_episode_length > 0, "Max episode length must be positive"
+
+    rng = get_rng(rng)
+
+    if isinstance(env.observation_space, gym.spaces.Discrete):
+        warnings.warn("The environment has a discrete state space. Consider using a tabular method instead of function approximation.")
+
+    if not isinstance(alpha, Schedule):
+        alpha = ConstantSchedule(alpha)
+    if not isinstance(epsilon, Schedule):
+        epsilon = ConstantSchedule(epsilon)
+
+    if w is None:
+        state, _ = env.reset()
+        w = np.zeros(len(state_action_features(state, 0, env, state_features)))
+
+    if history:
+        ws = []
+        ws.append(w.copy())
+        returns = []
+        ep_lens = []
+
+    for episode in tqdm(range(n), desc="Semi-Gradient Q-Learning", disable=verbose):
+        state, _ = env.reset()
+        done = False
+
+        i = 0
+        if history:
+            G = 0
+        while not done and i < max_episode_length:
+            action = epsilon_greedy_action_w(
+                state, w, env, state_features, epsilon(episode), rng=rng
+            )
+            next_state, reward, terminated, truncated, _ = env.step(action)
+            done = terminated or truncated
+
+            x = state_action_features(state, action, env, state_features)
+
+            target = reward
+            if not terminated:
+                # the difference to Sarsa is the max over the next actions
+                target = reward + discount * max(
+                    q_hat(next_state, a, w, env, state_features)
+                    for a in range(env.action_space.n)
+                )
+
+            w += alpha(episode) * (target - q_hat(state, action, w, env, state_features)) * x
+
+            if verbose:
+                print (f"Episode {episode+1}, Step {i+1}: S={state}, A={action}, R={reward}, S'={next_state}, w={w}")
+
+            state = next_state
+            i += 1
+
+            if history:
+                G += reward * (discount ** (i-1))
+
+        if history:
+            ws.append(w.copy())
+            returns.append(G)
+            ep_lens.append(i)
+
+    if history:
+        return w, {'ws': ws, 'returns': returns, 'ep_lens': ep_lens}
+
+    return w
+
+
+@np.errstate(over="raise", invalid="raise")
+def semi_gradient_DoubleQLearning(env, state_features, n, epsilon, alpha, discount, w=None,
+                                  max_episode_length=1000, verbose=False,
+                                  history=False, rng=None):
+    """Run semi-gradient Double Q-Learning with function approximation for control.
+
+    Implements **semi-gradient Double Q-Learning** for estimating the optimal
+    action-value function q_*(s, a) using a linear approximator q̂(s, a, w).
+    Two weight vectors, w1 and w2, are learned. At each step one of them,
+    chosen with probability 0.5, is updated using the other to evaluate the
+    action it considers best in the next state, which avoids the maximization
+    bias of Q-Learning. Actions are selected according to an ε-greedy policy
+    derived from w1 + w2.
+
+    Episodes are truncated after `max_episode_length` time steps.
+
+    Args:
+        env: Episodic environment used to generate experience.
+        state_features: Callable converting ``(state, env)`` to a feature vector.
+        n: Number of training episodes.
+        epsilon: Exploration rate or schedule for the epsilon-greedy policy.
+        alpha: Step size or schedule.
+        discount: Discount factor in ``[0, 1]``.
+        w: Initial action-value weight vector used to initialize both w1 and w2.
+            If omitted, initialize them to zeros.
+        max_episode_length: Maximum number of steps per episode.
+        verbose: Whether to print step-by-step diagnostics.
+        history: Whether to return weights, returns, and episode lengths collected
+            during training.
+        rng: NumPy generator or integer seed for exploration and tie-breaking.
+
+    Returns:
+        Learned weight vector, the average of w1 and w2. If ``history`` is true,
+        returns ``(w, history)``.
+
+    Raises:
+        FloatingPointError: A NumPy operation overflows or is invalid during
+            training. Try a smaller step size and check the feature values.
+    """
+
+    assert discount >= 0 and discount <= 1, "Discount must be in [0,1]"
+    assert n > 0, "Number of episodes must be positive"
+    assert max_episode_length > 0, "Max episode length must be positive"
+
+    rng = get_rng(rng)
+
+    if isinstance(env.observation_space, gym.spaces.Discrete):
+        warnings.warn("The environment has a discrete state space. Consider using a tabular method instead of function approximation.")
+
+    if not isinstance(alpha, Schedule):
+        alpha = ConstantSchedule(alpha)
+    if not isinstance(epsilon, Schedule):
+        epsilon = ConstantSchedule(epsilon)
+
+    if w is None:
+        state, _ = env.reset()
+        w = np.zeros(len(state_action_features(state, 0, env, state_features)))
+
+    w1 = w.astype(float)
+    w2 = w1.copy()
+
+    if history:
+        ws = []
+        ws.append((w1 + w2) / 2)
+        returns = []
+        ep_lens = []
+
+    for episode in tqdm(range(n), desc="Semi-Gradient Double Q-Learning", disable=verbose):
+        state, _ = env.reset()
+        done = False
+
+        i = 0
+        if history:
+            G = 0
+        while not done and i < max_episode_length:
+            action = epsilon_greedy_action_w(
+                state, w1 + w2, env, state_features, epsilon(episode), rng=rng
+            )
+            next_state, reward, terminated, truncated, _ = env.step(action)
+            done = terminated or truncated
+
+            x = state_action_features(state, action, env, state_features)
+
+            # randomly choose which estimate to update
+            if rng.random() < 0.5:
+                w_update, w_eval = w1, w2
+            else:
+                w_update, w_eval = w2, w1
+
+            target = reward
+            if not terminated:
+                # select the best action with w_update and evaluate it with w_eval
+                q_next = np.array([q_hat(next_state, a, w_update, env, state_features)
+                                   for a in range(env.action_space.n)])
+                best_action = random_argmax(q_next, rng=rng)
+                target = reward + discount * q_hat(next_state, best_action, w_eval, env, state_features)
+
+            w_update += alpha(episode) * (target - q_hat(state, action, w_update, env, state_features)) * x
+
+            if verbose:
+                print (f"Episode {episode+1}, Step {i+1}: S={state}, A={action}, R={reward}, S'={next_state}, w={(w1 + w2) / 2}")
+
+            state = next_state
+            i += 1
+
+            if history:
+                G += reward * (discount ** (i-1))
+
+        if history:
+            ws.append((w1 + w2) / 2)
+            returns.append(G)
+            ep_lens.append(i)
+
+    w = (w1 + w2) / 2
+
+    if history:
+        return w, {'ws': ws, 'returns': returns, 'ep_lens': ep_lens}
+
+    return w
 
 
 # product from itertools is the cartesian product

@@ -15,7 +15,7 @@ The available families are grouped into submodules:
 
 The ``policy`` and ``schedules`` submodules provide policy helpers and schedules
 for exploration rates and step sizes. Import functions from the specific
-submodule that defines them, for example::
+submodule that defines them, for example:
 
     from gym_classics2.algorithms.dynamic_programming import value_iteration
 """
