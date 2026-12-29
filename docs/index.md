@@ -11,6 +11,7 @@ for planning algorithms.
 
 ## Where to begin
 
+- Install the release version from [PyPI](https://pypi.org/project/gym-classics2/) with `pip install gym-classics2`.
 - Follow [Getting started](getting-started.md) to install the package and run an
   environment.
 - Browse [Environments](environments/overview.md) to choose a task.

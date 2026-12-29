@@ -2,7 +2,7 @@
 
 ## Install
 
-`gym_classics2` requires Python 3.10 or newer. A stable release version is available on PyPI, install
+`gym_classics2` requires Python 3.10 or newer. A stable release version is available on [PyPI](https://pypi.org/project/gym-classics2/), install
 the release with:
 
 ```bash
