@@ -72,7 +72,7 @@ class StepSchedule(Schedule):
 class LinearDecaySchedule(Schedule):
     """Interpolate linearly from an initial value to a final value.
     
-    Typical use: Transformers, NLP fine-tuning
+    Typical use: This is a popular choice for learning rates in practice, especially for Transformers.
 
     The schedule returns ``initial_value`` at ``t = 0``, changes linearly through
     ``decay_steps``, and returns ``min_value`` thereafter.
@@ -129,9 +129,9 @@ class LinearSchedule(Schedule):
 class ExponentialDecaySchedule(Schedule):
     """Decay geometrically to a minimum value.
     
-    Typical use: Deterministic or stationary environments. Rapidly scaling down works
-        well with algorithms that start with no information (e.g., all Q-values are randomly initialized
-        for tabular methods).
+    Typical use: Often used with deterministic or stationary environments. 
+    Rapidly scaling down works well with algorithms that start with no 
+    information (e.g., all Q-values are randomly initialized for tabular methods).
 
     Do not use this for complex, multi-stage RL tasks.
 
